@@ -1,0 +1,17 @@
+{
+  "name": "nexora-tebhos-bot",
+  "version": "1.0.0",
+  "description": "Tebhos platformu icin Nexora moderasyon, sunucu kurulum ve eglence botu",
+  "main": "index.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "test": "node index.js --test"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "ws": "^8.23.1"
+  }
+}
