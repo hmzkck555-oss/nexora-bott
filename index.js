@@ -14,8 +14,9 @@ const baseUrl = (process.env.TEBHOS_BASE_URL || '').trim();
 const apiUrl = (process.env.TEBHOS_API_URL || '').trim();
 const gatewayUrlAyari = (process.env.TEBHOS_GATEWAY_URL || '').trim();
 const port = Number(process.env.PORT || 0);
-// Sunucuya yeni giren uyelere otomatik verilecek rol ID'si
+// Sunucuya yeni giren uyelere otomatik verilecek rol ID'si ve hos geldin kanali ID'si
 const otoRolId = (process.env.AUTO_ROLE_ID || '1576647311407185922').trim();
+const hosGeldinKanalId = (process.env.WELCOME_CHANNEL_ID || '1576647337684500484').trim();
 const adminIdListesi = new Set(
   (process.env.ADMIN_IDS || '')
     .split(',')
@@ -113,6 +114,19 @@ async function uyeyeRolVer(guildId, userId, roleId) {
   }
 }
 
+async function hosGeldinMesajiGonder(userId, kullaniciVerisi = {}) {
+  if (!hosGeldinKanalId || !userId || !client.apiRoot) return;
+  const etiket = `<@${userId}>`;
+  const mesajMetni = `Hoş geldin ${etiket}! 🎉 Sunucumuza katıldığın için mutluyuz, keyifli sohbetler!`;
+
+  try {
+    await client.mesajGonder(hosGeldinKanalId, { content: mesajMetni });
+    console.log(`[${botAdi}] Hos geldin mesaji gonderildi -> Uye: ${userId}`);
+  } catch (hata) {
+    console.error(`[${botAdi}] Hos geldin mesaji gonderilemedi:`, hata?.message || hata);
+  }
+}
+
 async function yeniUyeGirisiniIsle(veri, donusen = {}) {
   const uyeVerisi = donusen?.uye || donusen?.member || veri?.member || veri || {};
   const kullaniciVerisi = uyeVerisi?.user || veri?.user || donusen?.user || {};
@@ -125,10 +139,16 @@ async function yeniUyeGirisiniIsle(veri, donusen = {}) {
 
   if (!guildId || !userId) return;
   if (kullaniciVerisi?.bot === true || uyeVerisi?.bot === true) return;
-  if (!otoRolId) return;
 
   await bekle(400);
-  await uyeyeRolVer(guildId, userId, otoRolId);
+
+  if (otoRolId) {
+    await uyeyeRolVer(guildId, userId, otoRolId);
+  }
+
+  if (hosGeldinKanalId) {
+    await hosGeldinMesajiGonder(userId, kullaniciVerisi);
+  }
 }
 
 function gatewayUrlHazirla(hamUrl) {
