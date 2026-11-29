@@ -11,8 +11,10 @@ function cloudflareEngeliMi(durum, govde) {
 }
 
 class TebhosClient {
-  constructor({ baseUrl, token, botAdi = 'Nexora', botKullaniciId = null }) {
+  constructor({ baseUrl, apiUrl, token, botAdi = 'Nexora', botKullaniciId = null }) {
     this.baseUrl = (baseUrl || '').replace(/\/+$/, '');
+    // Botlar icin ayrilmis, Cloudflare dogrulamasindan gecen API adresi (or. https://api.tebhos.com/v1)
+    this.apiUrlAyari = (apiUrl || '').trim().replace(/\/+$/, '');
     this.token = token;
     this.botAdi = botAdi;
     this.botKullaniciId = botKullaniciId;
@@ -37,6 +39,14 @@ class TebhosClient {
   }
 
   async kesfet() {
+    // API adresi acikca verildiyse kesif yapma, dogrudan onu kullan
+    if (this.apiUrlAyari) {
+      this.apiRoot = this.apiUrlAyari.endsWith('/v1')
+        ? this.apiUrlAyari
+        : `${this.apiUrlAyari}/v1`;
+      return null;
+    }
+
     if (!this.baseUrl) {
       return null;
     }
