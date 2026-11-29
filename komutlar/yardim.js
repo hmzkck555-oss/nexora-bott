@@ -46,6 +46,7 @@ module.exports = {
       `• \`${prefix}gönder @kişi [miktar]\` — Başka kullanıcıya NP transfer eder`,
       `• \`${prefix}bahis [miktar]\` — Şans bahsine girer`,
       `• \`${prefix}sıralama\` — Sunucudaki en yüksek NP bakiyelerini sıralar`,
+      `• \`${prefix}bakiyever [@kişi] [miktar]\` / \`${prefix}bakiyesil\` / \`${prefix}bakiyeayarla\` — Bakiye ekler, düşer veya ayarlar (yalnızca sunucu sahibi)`,
       '',
       `🎮 **EĞLENCE, MİNİ OYUN & TAKIM**`,
       `• \`${prefix}zar\` • \`${prefix}yazitura\` • \`${prefix}sayi [min] [max]\` • \`${prefix}kura [a|b|c]\``,

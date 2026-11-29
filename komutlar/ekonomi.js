@@ -100,7 +100,12 @@ module.exports = {
     'yatır',
     'siralama',
     'sıralama',
-    'top'
+    'top',
+    'bakiyever',
+    'bakiyeekle',
+    'bakiyesil',
+    'bakiyeal',
+    'bakiyeayarla'
   ],
   async calistir({ olay, argumanlar, prefix = '!' }) {
     const komut = olay.icerik
@@ -117,6 +122,90 @@ module.exports = {
     tumVeri[sunucuAnahtari] = tumVeri[sunucuAnahtari] || {};
     const sunucuVerisi = tumVeri[sunucuAnahtari];
     const kisi = kullaniciKaydiGetir(sunucuVerisi, yazarId, yazarAdi);
+
+    // 0. YÖNETİCİ: BAKİYE VER / SİL / AYARLA (sunucu sahibi veya ADMIN_IDS)
+    if (
+      komut === 'bakiyever' ||
+      komut === 'bakiyeekle' ||
+      komut === 'bakiyesil' ||
+      komut === 'bakiyeal' ||
+      komut === 'bakiyeayarla'
+    ) {
+      if (!olay.sahipMi) {
+        await olay.yanitla(
+          [
+            `🚫 **Yetki Yetersiz**`,
+            ayirici(),
+            `Bu komutu yalnızca **sunucu sahibi** veya bot yöneticisi kullanabilir.`
+          ].join('\n')
+        );
+        return;
+      }
+
+      // Hedef: etiket, kullanıcı ID'si (15+ hane) veya yoksa komutu yazan kişi
+      let hedef = null;
+      const etiketli =
+        Array.isArray(olay?.etiketlenenKullanicilar) && olay.etiketlenenKullanicilar[0];
+      if (etiketli?.id) {
+        hedef = { id: String(etiketli.id), ad: etiketli.username || `Kullanıcı-${etiketli.id}` };
+      } else {
+        const idArg = argumanlar.find((a) => /^(<@!?)?\d{15,}>?$/.test(a));
+        const idEslesme = idArg && idArg.match(/\d{15,}/);
+        if (idEslesme) hedef = { id: idEslesme[0], ad: `Kullanıcı-${idEslesme[0]}` };
+      }
+
+      const sayisalArgumanlar = argumanlar.filter((a) => /^\d{1,12}$/.test(a));
+      const miktar = parseInt(sayisalArgumanlar[sayisalArgumanlar.length - 1], 10);
+      const ayarlaMi = komut === 'bakiyeayarla';
+      const gecerli =
+        Number.isFinite(miktar) && miktar <= 1000000000 && (ayarlaMi ? miktar >= 0 : miktar > 0);
+
+      if (!gecerli) {
+        await olay.yanitla(
+          [
+            `⚠️ **Eksik veya Hatalı Kullanım**`,
+            ayirici(),
+            `• \`${prefix}bakiyever 5000\` — kendine ekler`,
+            `• \`${prefix}bakiyever @kişi 5000\` — başkasına ekler`,
+            `• \`${prefix}bakiyesil @kişi 500\` — bakiyeden düşer`,
+            `• \`${prefix}bakiyeayarla @kişi 1000\` — bakiyeyi o değere ayarlar`
+          ].join('\n')
+        );
+        return;
+      }
+
+      const hedefKayit = hedef
+        ? kullaniciKaydiGetir(sunucuVerisi, hedef.id, hedef.ad)
+        : kisi;
+      const eskiBakiye = hedefKayit.bakiye;
+
+      if (ayarlaMi) {
+        hedefKayit.bakiye = miktar;
+      } else if (komut === 'bakiyesil' || komut === 'bakiyeal') {
+        hedefKayit.bakiye = Math.max(0, hedefKayit.bakiye - miktar);
+      } else {
+        hedefKayit.bakiye += miktar;
+      }
+      ekonomiKaydet(tumVeri);
+
+      const islem = ayarlaMi
+        ? '🔧 Bakiye Ayarlandı'
+        : komut === 'bakiyesil' || komut === 'bakiyeal'
+          ? '➖ Bakiye Düşüldü'
+          : '➕ Bakiye Eklendi';
+
+      await olay.yanitla(
+        [
+          `🏦 **YÖNETİCİ BAKİYE İŞLEMİ**`,
+          ayirici(),
+          `• **İşlem:** ${islem}`,
+          `• **Kullanıcı:** **${hedefKayit.ad}**`,
+          `• **Önceki Bakiye:** ${eskiBakiye} ${PARA_BIRIMI}`,
+          `• **Yeni Bakiye:** **${hedefKayit.bakiye} ${PARA_BIRIMI}**`
+        ].join('\n')
+      );
+      return;
+    }
 
     // 1. BAKİYE / CÜZDAN
     if (komut === 'bakiye' || komut === 'cuzdan' || komut === 'cüzdan') {
