@@ -14,6 +14,8 @@ const baseUrl = (process.env.TEBHOS_BASE_URL || '').trim();
 const apiUrl = (process.env.TEBHOS_API_URL || '').trim();
 const gatewayUrlAyari = (process.env.TEBHOS_GATEWAY_URL || '').trim();
 const port = Number(process.env.PORT || 0);
+// Sunucuya yeni giren uyelere otomatik verilecek rol ID'si
+const otoRolId = (process.env.AUTO_ROLE_ID || '1576647311407185922').trim();
 const adminIdListesi = new Set(
   (process.env.ADMIN_IDS || '')
     .split(',')
@@ -86,6 +88,47 @@ async function guvenliApiIstegi(yol, secenekler = {}, denemeSayisi = 0) {
 
     throw hata;
   }
+}
+
+async function uyeyeRolVer(guildId, userId, roleId) {
+  if (!guildId || !userId || !roleId || !client.apiRoot) return false;
+  try {
+    if (typeof client.uyeRolEkle === 'function') {
+      await client.uyeRolEkle(guildId, userId, roleId);
+    } else if (typeof client.rolVer === 'function') {
+      await client.rolVer(guildId, userId, roleId);
+    } else {
+      await guvenliApiIstegi(`/guilds/${guildId}/members/${userId}/roles/${roleId}`, {
+        method: 'PUT'
+      });
+    }
+    console.log(`[${botAdi}] Oto rol verildi -> Sunucu: ${guildId}, Uye: ${userId}, Rol: ${roleId}`);
+    return true;
+  } catch (hata) {
+    console.error(
+      `[${botAdi}] Oto rol verilemedi (Sunucu: ${guildId}, Uye: ${userId}, Rol: ${roleId}):`,
+      hata?.message || hata
+    );
+    return false;
+  }
+}
+
+async function yeniUyeGirisiniIsle(veri, donusen = {}) {
+  const uyeVerisi = donusen?.uye || donusen?.member || veri?.member || veri || {};
+  const kullaniciVerisi = uyeVerisi?.user || veri?.user || donusen?.user || {};
+  const guildId = String(
+    donusen?.sunucuId || donusen?.guildId || veri?.guild_id || uyeVerisi?.guild_id || ''
+  ).trim();
+  const userId = String(
+    donusen?.kullaniciId || donusen?.userId || kullaniciVerisi?.id || uyeVerisi?.user_id || veri?.user_id || ''
+  ).trim();
+
+  if (!guildId || !userId) return;
+  if (kullaniciVerisi?.bot === true || uyeVerisi?.bot === true) return;
+  if (!otoRolId) return;
+
+  await bekle(400);
+  await uyeyeRolVer(guildId, userId, otoRolId);
 }
 
 function gatewayUrlHazirla(hamUrl) {
@@ -605,6 +648,11 @@ async function gatewayOlayIsle(paket, aksiyonlar = {}) {
 
   if (donusen.tur === 'RESUMED') {
     console.log(`[${botAdi}] Gateway RESUMED alindi. Seq: ${donusen.seq ?? 0}`);
+    return;
+  }
+
+  if (paket?.t === 'GUILD_MEMBER_ADD' || donusen.tur === 'GUILD_MEMBER_ADD') {
+    await yeniUyeGirisiniIsle(veri, donusen);
     return;
   }
 
