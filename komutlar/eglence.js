@@ -41,7 +41,7 @@ function rastgeleSec(dizi) {
 }
 
 function uyumCubugu(yuzde) {
-  const dolu = Math.round(yuzde / 10);
+  const dolu = Math.max(0, Math.min(10, Math.round(yuzde / 10)));
   const bos = 10 - dolu;
   return `${'🟩'.repeat(dolu)}${'⬜'.repeat(bos)} **%${yuzde}**`;
 }
@@ -122,7 +122,7 @@ module.exports = {
       const hedef = etiketli?.username || argumanlar.join(' ').trim() || olay?.yazarAdi || 'Birisi';
       await olay.yanitla(
         [
-          `😏 **DOSTLUK TAKILMASİ**`,
+          `😏 **DOSTLUK TAKILMASI**`,
           ayirici(),
           `• **Hedef:** **${hedef}**`,
           `• **Yorum:** *${rastgeleSec(TAKILMA_SOZLERI)}*`
@@ -131,16 +131,43 @@ module.exports = {
       return;
     }
 
+    if (komut === 'ship') {
+      const etiketliler = Array.isArray(olay?.etiketlenenKullanicilar)
+        ? olay.etiketlenenKullanicilar
+        : [];
+      let kisi1 = etiketliler[0]?.username || argumanlar[0];
+      let kisi2 = etiketliler[1]?.username || argumanlar[1];
+
+      if (!kisi1 && !kisi2) {
+        kisi1 = olay?.yazarAdi || 'Oyuncu 1';
+        kisi2 = 'Gizemli Kişi';
+      } else if (kisi1 && !kisi2) {
+        kisi2 = olay?.yazarAdi && olay.yazarAdi !== kisi1 ? olay.yazarAdi : 'Şanslı Kişi';
+      }
+
+      const oran = Math.floor(Math.random() * 101);
+      const kalp = oran >= 75 ? '💖' : oran >= 45 ? '💘' : oran >= 20 ? '💛' : '💔';
+      await olay.yanitla(
+        [
+          `${kalp} **UÇUK UYUM ÖLÇER**`,
+          ayirici(),
+          `• **İkili:** **${kisi1}** × **${kisi2}**`,
+          `• **Uyum:** ${uyumCubugu(oran)}`
+        ].join('\n')
+      );
+      return;
+    }
+
     if (komut === 'sayi' || komut === 'sayı') {
       let min = 1;
       let max = 100;
-      if (argumanlar.length === 1) {
+      if (argumanlar.length === 1 && /^-?\d+$/.test(argumanlar[0])) {
         const tek = parseInt(argumanlar[0], 10);
-        if (!Number.isNaN(tek) && tek > 1) max = tek;
-      } else if (argumanlar.length >= 2) {
+        if (tek > 1) max = tek;
+      } else if (argumanlar.length >= 2 && /^-?\d+$/.test(argumanlar[0]) && /^-?\d+$/.test(argumanlar[1])) {
         const a = parseInt(argumanlar[0], 10);
         const b = parseInt(argumanlar[1], 10);
-        if (!Number.isNaN(a) && !Number.isNaN(b) && a !== b) {
+        if (a !== b) {
           min = Math.min(a, b);
           max = Math.max(a, b);
         }
