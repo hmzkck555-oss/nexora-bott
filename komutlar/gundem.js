@@ -113,7 +113,7 @@ module.exports = {
           if (typeof bilgi?.member_count === 'number') uyeSayisi = String(bilgi.member_count);
           if (bilgi?.owner_id) sahipId = String(bilgi.owner_id);
         } catch {
-          // Sunucu bilgisi alınamazsa mevcut değerlerle devam et
+          // Sunucu bilgisi alinamazsa mevcut degerlerle devam et
         }
       }
 
@@ -199,7 +199,11 @@ module.exports = {
       }
 
       if (alt === 'sil') {
-        const sira = parseInt(argumanlar[1], 10);
+        if (liste.length === 0) {
+          await olay.yanitla(`ℹ️ Silinecek gündem maddesi bulunmuyor.`);
+          return;
+        }
+        const sira = /^\d+$/.test(argumanlar[1] || '') ? parseInt(argumanlar[1], 10) : NaN;
         if (!sira || sira < 1 || sira > liste.length) {
           await olay.yanitla(
             `⚠️ **Geçersiz Numara:** \`1\` ile \`${liste.length}\` arasında bir sıra numarası gir.`
