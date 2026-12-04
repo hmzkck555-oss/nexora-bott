@@ -36,15 +36,23 @@ function kalanSureBicimle(ms) {
   return `${saniye}sn`;
 }
 
-function kullaniciKaydiGetir(sunucuVerisi, kullaniciId, ad) {
+function kullaniciKaydiGetir(sunucuVerisi, kullaniciId, ad, { olustur = true } = {}) {
   if (!sunucuVerisi[kullaniciId]) {
+    if (!olustur) {
+      return {
+        ad: ad || `Kullanıcı-${kullaniciId}`,
+        bakiye: 250,
+        sonGunluk: 0,
+        sonCalisma: 0
+      };
+    }
     sunucuVerisi[kullaniciId] = {
       ad: ad || `Kullanıcı-${kullaniciId}`,
       bakiye: 250,
       sonGunluk: 0,
       sonCalisma: 0
     };
-  } else if (ad) {
+  } else if (ad && !/^Kullanıcı-\d+$/.test(ad)) {
     sunucuVerisi[kullaniciId].ad = ad;
   }
   return sunucuVerisi[kullaniciId];
@@ -56,8 +64,7 @@ function hedefKullaniciBilgisi(olay, argumanlar) {
     if (ilk?.id) {
       return {
         id: String(ilk.id),
-        ad: ilk.username || `Kullanıcı-${ilk.id}`,
-        etiket: `<@${ilk.id}>`
+        ad: ilk.username || `Kullanıcı-${ilk.id}`
       };
     }
   }
@@ -67,8 +74,7 @@ function hedefKullaniciBilgisi(olay, argumanlar) {
   if (idEslesme) {
     return {
       id: idEslesme[0],
-      ad: `Kullanıcı-${idEslesme[0]}`,
-      etiket: ham
+      ad: `Kullanıcı-${idEslesme[0]}`
     };
   }
 
@@ -121,9 +127,8 @@ module.exports = {
     const tumVeri = ekonomiOku();
     tumVeri[sunucuAnahtari] = tumVeri[sunucuAnahtari] || {};
     const sunucuVerisi = tumVeri[sunucuAnahtari];
-    const kisi = kullaniciKaydiGetir(sunucuVerisi, yazarId, yazarAdi);
+    const kisi = kullaniciKaydiGetir(sunucuVerisi, yazarId, yazarAdi, { olustur: true });
 
-    // 0. YÖNETİCİ: BAKİYE VER / SİL / AYARLA (sunucu sahibi veya ADMIN_IDS)
     if (
       komut === 'bakiyever' ||
       komut === 'bakiyeekle' ||
@@ -142,15 +147,14 @@ module.exports = {
         return;
       }
 
-      // Hedef: etiket, kullanıcı ID'si (15+ hane) veya yoksa komutu yazan kişi
       let hedef = null;
       const etiketli =
         Array.isArray(olay?.etiketlenenKullanicilar) && olay.etiketlenenKullanicilar[0];
       if (etiketli?.id) {
         hedef = { id: String(etiketli.id), ad: etiketli.username || `Kullanıcı-${etiketli.id}` };
       } else {
-        const idArg = argumanlar.find((a) => /^(<@!?)?\d{15,}>?$/.test(a));
-        const idEslesme = idArg && idArg.match(/\d{15,}/);
+        const idArg = argumanlar.find((a) => /^(<@!?)?\d{5,}>?$/.test(a));
+        const idEslesme = idArg && idArg.match(/\d{5,}/);
         if (idEslesme) hedef = { id: idEslesme[0], ad: `Kullanıcı-${idEslesme[0]}` };
       }
 
@@ -175,7 +179,7 @@ module.exports = {
       }
 
       const hedefKayit = hedef
-        ? kullaniciKaydiGetir(sunucuVerisi, hedef.id, hedef.ad)
+        ? kullaniciKaydiGetir(sunucuVerisi, hedef.id, hedef.ad, { olustur: true })
         : kisi;
       const eskiBakiye = hedefKayit.bakiye;
 
@@ -207,12 +211,12 @@ module.exports = {
       return;
     }
 
-    // 1. BAKİYE / CÜZDAN
     if (komut === 'bakiye' || komut === 'cuzdan' || komut === 'cüzdan') {
       const hedef = hedefKullaniciBilgisi(olay, argumanlar);
       if (hedef) {
-        const hedefKayit = kullaniciKaydiGetir(sunucuVerisi, hedef.id, hedef.ad);
-        ekonomiKaydet(tumVeri);
+        const hedefKayit = kullaniciKaydiGetir(sunucuVerisi, hedef.id, hedef.ad, {
+          olustur: false
+        });
         await olay.yanitla(
           [
             `💳 **CÜZDAN KARTI**`,
@@ -237,7 +241,6 @@ module.exports = {
       return;
     }
 
-    // 2. GÜNLÜK ÖDÜL
     if (komut === 'gunluk' || komut === 'günlük') {
       const simdi = Date.now();
       const gecen = simdi - (kisi.sonGunluk || 0);
@@ -252,7 +255,7 @@ module.exports = {
         return;
       }
 
-      const odul = Math.floor(Math.random() * 151) + 200; // 200 - 350 NP
+      const odul = Math.floor(Math.random() * 151) + 200;
       kisi.bakiye += odul;
       kisi.sonGunluk = simdi;
       ekonomiKaydet(tumVeri);
@@ -269,7 +272,6 @@ module.exports = {
       return;
     }
 
-    // 3. ÇALIŞMA
     if (komut === 'calis' || komut === 'çalış') {
       const simdi = Date.now();
       const gecen = simdi - (kisi.sonCalisma || 0);
@@ -284,7 +286,7 @@ module.exports = {
         return;
       }
 
-      const kazanc = Math.floor(Math.random() * 76) + 45; // 45 - 120 NP
+      const kazanc = Math.floor(Math.random() * 76) + 45;
       const yapilanIs = ISLER[Math.floor(Math.random() * ISLER.length)];
       kisi.bakiye += kazanc;
       kisi.sonCalisma = simdi;
@@ -302,10 +304,9 @@ module.exports = {
       return;
     }
 
-    // 4. PUAN GÖNDERME
     if (komut === 'gonder' || komut === 'gönder' || komut === 'transfer') {
       const hedef = hedefKullaniciBilgisi(olay, argumanlar);
-      const miktar = parseInt(argumanlar[1], 10);
+      const miktar = /^\d+$/.test(argumanlar[1] || '') ? parseInt(argumanlar[1], 10) : NaN;
 
       if (!hedef || !miktar || miktar <= 0) {
         await olay.yanitla(
@@ -330,7 +331,7 @@ module.exports = {
         return;
       }
 
-      const alici = kullaniciKaydiGetir(sunucuVerisi, hedef.id, hedef.ad);
+      const alici = kullaniciKaydiGetir(sunucuVerisi, hedef.id, hedef.ad, { olustur: true });
       kisi.bakiye -= miktar;
       alici.bakiye += miktar;
       ekonomiKaydet(tumVeri);
@@ -348,9 +349,8 @@ module.exports = {
       return;
     }
 
-    // 5. BAHİS
     if (komut === 'bahis' || komut === 'yatir' || komut === 'yatır') {
-      const miktar = parseInt(argumanlar[0], 10);
+      const miktar = /^\d+$/.test(argumanlar[0] || '') ? parseInt(argumanlar[0], 10) : NaN;
       if (!miktar || miktar <= 0) {
         await olay.yanitla(
           [
@@ -396,9 +396,7 @@ module.exports = {
       return;
     }
 
-    // 6. SIRALAMA
     if (komut === 'siralama' || komut === 'sıralama' || komut === 'top') {
-      ekonomiKaydet(tumVeri);
       const sirali = Object.values(sunucuVerisi)
         .sort((a, b) => (b.bakiye || 0) - (a.bakiye || 0))
         .slice(0, 10);
