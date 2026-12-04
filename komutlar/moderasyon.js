@@ -31,15 +31,15 @@ function tarihSaat() {
 function hedefKullaniciCoz(olay, arguman) {
   if (Array.isArray(olay?.etiketlenenKullanicilar) && olay.etiketlenenKullanicilar.length > 0) {
     const ilk = olay.etiketlenenKullanicilar[0];
-    return ilk?.id ? `<@${ilk.id}>` : ilk?.username || arguman;
+    if (ilk?.id) return String(ilk.id);
   }
-  return arguman || null;
+  const idEslesme = String(arguman || '').match(/\d{5,}/);
+  if (idEslesme) return idEslesme[0];
+  return arguman ? String(arguman).trim() : null;
 }
 
-function hedefIdCikar(hedefMetin) {
-  if (!hedefMetin) return null;
-  const eslesme = String(hedefMetin).match(/\d{5,}/);
-  return eslesme ? eslesme[0] : null;
+function hedefEtiket(hedef) {
+  return /^\d{5,}$/.test(String(hedef)) ? `<@${hedef}>` : String(hedef);
 }
 
 module.exports = {
@@ -88,7 +88,7 @@ module.exports = {
     notKayitlari[sunucuAnahtari] = notKayitlari[sunucuAnahtari] || {};
 
     if (komut === 'temizle') {
-      const adet = parseInt(argumanlar[0], 10);
+      const adet = /^\d+$/.test(argumanlar[0] || '') ? parseInt(argumanlar[0], 10) : NaN;
       if (!adet || adet < 1 || adet > 100) {
         await olay.yanitla(
           [
@@ -101,8 +101,16 @@ module.exports = {
         return;
       }
 
-      if (typeof olay.mesajSil === 'function') {
+      if (typeof olay.mesajSil !== 'function') {
+        await olay.yanitla(`⚠️ Mesaj silme aksiyonu bağlı değil.`);
+        return;
+      }
+
+      try {
         await olay.mesajSil(adet);
+      } catch (hata) {
+        await olay.yanitla(`❌ **Mesajlar Silinemedi:** ${hata?.message || 'Bilinmeyen hata'}`);
+        return;
       }
 
       await olay.yanitla(
@@ -119,7 +127,7 @@ module.exports = {
     }
 
     if (komut === 'yavasmod' || komut === 'yavaşmod' || komut === 'slowmode') {
-      const saniye = parseInt(argumanlar[0], 10);
+      const saniye = /^\d+$/.test(argumanlar[0] || '') ? parseInt(argumanlar[0], 10) : NaN;
       if (Number.isNaN(saniye) || saniye < 0 || saniye > 21600) {
         await olay.yanitla(
           [
@@ -132,18 +140,26 @@ module.exports = {
         return;
       }
 
-      if (typeof olay.yavasModAyarla === 'function') {
-        await olay.yavasModAyarla(saniye);
-      } else if (
-        client &&
-        typeof client.istek === 'function' &&
-        olay.kanalId &&
-        olay.kanalId !== 'yerel-kanal'
-      ) {
-        await client.istek(`/channels/${olay.kanalId}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ rate_limit_per_user: saniye })
-        });
+      try {
+        if (typeof olay.yavasModAyarla === 'function') {
+          await olay.yavasModAyarla(saniye);
+        } else if (
+          client &&
+          typeof client.istek === 'function' &&
+          olay.kanalId &&
+          olay.kanalId !== 'yerel-kanal'
+        ) {
+          await client.istek(`/channels/${olay.kanalId}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ rate_limit_per_user: saniye })
+          });
+        } else {
+          await olay.yanitla(`⚠️ Yavaş mod aksiyonu bu ortamda desteklenmiyor.`);
+          return;
+        }
+      } catch (hata) {
+        await olay.yanitla(`❌ **Yavaş Mod Güncellenemedi:** ${hata?.message || 'Hata'}`);
+        return;
       }
 
       await olay.yanitla(
@@ -162,8 +178,16 @@ module.exports = {
       const alt = (argumanlar[0] || '').toLowerCase();
       const acModu = alt === 'ac' || alt === 'aç' || alt === 'unlock';
 
-      if (typeof olay.kanalKilitle === 'function') {
+      if (typeof olay.kanalKilitle !== 'function') {
+        await olay.yanitla(`⚠️ Kanal kilitleme aksiyonu bağlı değil.`);
+        return;
+      }
+
+      try {
         await olay.kanalKilitle(!acModu);
+      } catch (hata) {
+        await olay.yanitla(`❌ **Kanal Kilidi Değiştirilemedi:** ${hata?.message || 'Hata'}`);
+        return;
       }
 
       await olay.yanitla(
@@ -240,7 +264,7 @@ module.exports = {
         [
           `📝 **YETKİLİ NOTU KAYDEDİLDİ**`,
           ayirici(),
-          `• **Kullanıcı:** ${hedef}`,
+          `• **Kullanıcı:** ${hedefEtiket(hedef)}`,
           `• **Not:** ${notMetni}`,
           `• **Ekleyen:** ${olay.yazarAdi || 'Yetkili'}`
         ].join('\n')
@@ -257,7 +281,7 @@ module.exports = {
 
       const liste = notKayitlari[sunucuAnahtari][hedef] || [];
       if (liste.length === 0) {
-        await olay.yanitla(`ℹ️ ${hedef} için kayıtlı yetkili notu bulunmuyor.`);
+        await olay.yanitla(`ℹ️ ${hedefEtiket(hedef)} için kayıtlı yetkili notu bulunmuyor.`);
         return;
       }
 
@@ -268,7 +292,7 @@ module.exports = {
 
       await olay.yanitla(
         [
-          `🗂️ **KULLANICI NOTLARI (${hedef})**`,
+          `🗂️ **KULLANICI NOTLARI (${hedefEtiket(hedef)})**`,
           ayirici(),
           satirlar
         ].join('\n')
@@ -290,7 +314,7 @@ module.exports = {
         [
           `📁 **MODERASYON SİCİL RAPORU**`,
           ayirici(),
-          `• **Kullanıcı:** ${hedef}`,
+          `• **Kullanıcı:** ${hedefEtiket(hedef)}`,
           `• **Toplam Uyarı:** **${uyariBilgi.sayi}**`,
           `• **Kayıtlı Yetkili Notu:** **${notBilgi.length}**`,
           `• **Son Uyarı Sebepleri:** ${
@@ -317,7 +341,7 @@ module.exports = {
         [
           `📋 **UYARI GEÇMİŞİ**`,
           ayirici(),
-          `• **Kullanıcı:** ${hedef}`,
+          `• **Kullanıcı:** ${hedefEtiket(hedef)}`,
           `• **Toplam Uyarı:** **${kisiVerisi.sayi}**`,
           `• **Sebepler:**`,
           detay
@@ -335,7 +359,7 @@ module.exports = {
 
       const mevcut = kayitlar[sunucuAnahtari][hedef];
       if (!mevcut || mevcut.sayi === 0) {
-        await olay.yanitla(`ℹ️ ${hedef} kullanıcısının zaten uyarısı bulunmuyor.`);
+        await olay.yanitla(`ℹ️ ${hedefEtiket(hedef)} kullanıcısının zaten uyarısı bulunmuyor.`);
         return;
       }
 
@@ -347,7 +371,7 @@ module.exports = {
           [
             `🗑️ **TÜM UYARILAR TEMİZLENDİ**`,
             ayirici(),
-            `• **Kullanıcı:** ${hedef}`,
+            `• **Kullanıcı:** ${hedefEtiket(hedef)}`,
             `• **Yetkili:** ${olay.yazarAdi || 'Yetkili'}`
           ].join('\n')
         );
@@ -360,7 +384,7 @@ module.exports = {
           [
             `➖ **SON UYARI KALDIRILDI**`,
             ayirici(),
-            `• **Kullanıcı:** ${hedef}`,
+            `• **Kullanıcı:** ${hedefEtiket(hedef)}`,
             `• **Kalan Uyarı:** **${mevcut.sayi}**`,
             `• **Yetkili:** ${olay.yazarAdi || 'Yetkili'}`
           ].join('\n')
@@ -394,7 +418,7 @@ module.exports = {
         [
           `⚠️ **KULLANICI UYARILDI**`,
           ayirici(),
-          `• **Kullanıcı:** ${hedef}`,
+          `• **Kullanıcı:** ${hedefEtiket(hedef)}`,
           `• **Toplam Uyarı:** **${mevcut.sayi}**`,
           `• **Sebep:** ${sebep}`,
           `• **Yetkili:** ${olay.yazarAdi || 'Yetkili'}`,
@@ -404,26 +428,32 @@ module.exports = {
       return;
     }
 
-    const hedefId = hedefIdCikar(hedef);
-
     if (komut === 'at') {
-      if (typeof olay.kullaniciAt === 'function') {
-        await olay.kullaniciAt(hedef, sebep);
-      } else if (
-        client &&
-        typeof client.uyeAt === 'function' &&
-        hedefId &&
-        olay.sunucuId &&
-        olay.sunucuId !== 'yerel-sunucu'
-      ) {
-        await client.uyeAt(olay.sunucuId, hedefId, sebep);
+      try {
+        if (typeof olay.kullaniciAt === 'function') {
+          await olay.kullaniciAt(hedef, sebep);
+        } else if (
+          client &&
+          typeof client.uyeAt === 'function' &&
+          /^\d{5,}$/.test(hedef) &&
+          olay.sunucuId &&
+          olay.sunucuId !== 'yerel-sunucu'
+        ) {
+          await client.uyeAt(olay.sunucuId, hedef, sebep);
+        } else {
+          await olay.yanitla(`⚠️ Kullanıcı atma aksiyonu bu ortamda desteklenmiyor.`);
+          return;
+        }
+      } catch (hata) {
+        await olay.yanitla(`❌ **Kullanıcı Atılamadı:** ${hata?.message || 'Hata'}`);
+        return;
       }
 
       await olay.yanitla(
         [
           `👢 **KULLANICI SUNUCUDAN ATILDI**`,
           ayirici(),
-          `• **Kullanıcı:** ${hedef}`,
+          `• **Kullanıcı:** ${hedefEtiket(hedef)}`,
           `• **Sebep:** ${sebep}`,
           `• **Yetkili:** ${olay.yazarAdi || 'Yetkili'}`,
           `• **Zaman:** ${tarihSaat()}`
@@ -433,23 +463,31 @@ module.exports = {
     }
 
     if (komut === 'yasakla') {
-      if (typeof olay.kullaniciYasakla === 'function') {
-        await olay.kullaniciYasakla(hedef, sebep);
-      } else if (
-        client &&
-        typeof client.uyeYasakla === 'function' &&
-        hedefId &&
-        olay.sunucuId &&
-        olay.sunucuId !== 'yerel-sunucu'
-      ) {
-        await client.uyeYasakla(olay.sunucuId, hedefId, { reason: sebep });
+      try {
+        if (typeof olay.kullaniciYasakla === 'function') {
+          await olay.kullaniciYasakla(hedef, sebep);
+        } else if (
+          client &&
+          typeof client.uyeYasakla === 'function' &&
+          /^\d{5,}$/.test(hedef) &&
+          olay.sunucuId &&
+          olay.sunucuId !== 'yerel-sunucu'
+        ) {
+          await client.uyeYasakla(olay.sunucuId, hedef, { reason: sebep });
+        } else {
+          await olay.yanitla(`⚠️ Yasaklama aksiyonu bu ortamda desteklenmiyor.`);
+          return;
+        }
+      } catch (hata) {
+        await olay.yanitla(`❌ **Kullanıcı Yasaklanamadı:** ${hata?.message || 'Hata'}`);
+        return;
       }
 
       await olay.yanitla(
         [
           `🔨 **KULLANICI SUNUCUDAN YASAKLANDI**`,
           ayirici(),
-          `• **Kullanıcı:** ${hedef}`,
+          `• **Kullanıcı:** ${hedefEtiket(hedef)}`,
           `• **Sebep:** ${sebep}`,
           `• **Yetkili:** ${olay.yazarAdi || 'Yetkili'}`,
           `• **Zaman:** ${tarihSaat()}`
