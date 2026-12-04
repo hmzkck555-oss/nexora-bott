@@ -10,13 +10,44 @@ const botAdi = process.env.BOT_NAME || 'Nexora';
 const prefix = process.env.PREFIX || '!';
 const token = process.env.BOT_TOKEN;
 const baseUrl = (process.env.TEBHOS_BASE_URL || '').trim();
-// Botlar icin ayrilmis adresler (Cloudflare dogrulamasindan gecer, bulut hostinglerde calisir)
 const apiUrl = (process.env.TEBHOS_API_URL || '').trim();
 const gatewayUrlAyari = (process.env.TEBHOS_GATEWAY_URL || '').trim();
 const port = Number(process.env.PORT || 0);
-// Sunucuya yeni giren uyelere otomatik verilecek rol ID'si ve hos geldin kanali ID'si
-const otoRolId = (process.env.AUTO_ROLE_ID || '1576647311407185922').trim();
-const hosGeldinKanalId = (process.env.WELCOME_CHANNEL_ID || '1576647337684500484').trim();
+
+// Sunucular arasi karismayi onlemek icin hedef sunucu ID'si (zorunlu/oncelikli)
+const hedefSunucuId = (process.env.WELCOME_GUILD_ID || process.env.GUILD_ID || '').trim();
+const otoRolId = (process.env.AUTO_ROLE_ID || '').trim();
+const hosGeldinKanalId = (process.env.WELCOME_CHANNEL_ID || '').trim();
+
+// Istersen birden fazla sunucu icin JSON/env ile sunucu bazli ayar verebilirsin:
+// or. WELCOME_CONFIG_JSON='{"15766...":{"channelId":"15766...","roleId":"15766..."}}'
+const sunucuKarsilamaHaritasi = new Map();
+if (process.env.WELCOME_CONFIG_JSON) {
+  try {
+    const parsed = JSON.parse(process.env.WELCOME_CONFIG_JSON);
+    for (const [gId, cfg] of Object.entries(parsed)) {
+      if (gId && cfg && typeof cfg === 'object') {
+        sunucuKarsilamaHaritasi.set(String(gId).trim(), {
+          kanalId: String(cfg.channelId || cfg.kanalId || '').trim(),
+          rolId: String(cfg.roleId || cfg.rolId || '').trim(),
+          mesaj: cfg.mesaj || cfg.message || null
+        });
+      }
+    }
+  } catch (hata) {
+    console.error(`[${botAdi}] WELCOME_CONFIG_JSON ayristirilamadi:`, hata.message);
+  }
+}
+
+if (hedefSunucuId && (hosGeldinKanalId || otoRolId)) {
+  const mevcut = sunucuKarsilamaHaritasi.get(hedefSunucuId) || {};
+  sunucuKarsilamaHaritasi.set(hedefSunucuId, {
+    kanalId: hosGeldinKanalId || mevcut.kanalId || '',
+    rolId: otoRolId || mevcut.rolId || '',
+    mesaj: mevcut.mesaj || null
+  });
+}
+
 const adminIdListesi = new Set(
   (process.env.ADMIN_IDS || '')
     .split(',')
@@ -27,6 +58,7 @@ const adminIdListesi = new Set(
 const sunucuSahibiCache = new Map();
 const sunucuRolCache = new Map();
 const aktifKurulumSunuculari = new Set();
+const spamGecmisi = new Map(); // anahtar -> son mesaj zamanlari
 
 const VIEW_CHANNEL = 1n << 10n; // 1024
 const SEND_MESSAGES = 1n << 11n; // 2048
@@ -37,7 +69,6 @@ if (!token) {
   process.exit(1);
 }
 
-// Beklenmeyen bir hata botu sessizce dusurmesin
 process.on('unhandledRejection', (sebep) => {
   console.error(`[${botAdi}] Yakalanmayan promise hatasi:`, sebep);
 });
@@ -45,12 +76,22 @@ process.on('uncaughtException', (hata) => {
   console.error(`[${botAdi}] Yakalanmayan hata:`, hata);
 });
 
-// Kalici veri klasoru (hostingde disk baglarsan DATA_DIR ile goster)
 const veriKlasoru = process.env.DATA_DIR || __dirname;
 try {
   fs.mkdirSync(veriKlasoru, { recursive: true });
 } catch (hata) {
   console.error(`[${botAdi}] Veri klasoru olusturulamadi (${veriKlasoru}):`, hata.message);
+}
+
+const guvenlikDosyasi = path.join(veriKlasoru, 'guvenlik.json');
+
+function guvenlikOku() {
+  try {
+    if (!fs.existsSync(guvenlikDosyasi)) return {};
+    return JSON.parse(fs.readFileSync(guvenlikDosyasi, 'utf8'));
+  } catch {
+    return {};
+  }
 }
 
 const client = new TebhosClient({ baseUrl, apiUrl, token, botAdi });
@@ -91,6 +132,33 @@ async function guvenliApiIstegi(yol, secenekler = {}, denemeSayisi = 0) {
   }
 }
 
+function karsilamaAyariGetir(guildId) {
+  if (!guildId) return null;
+  const temizGuildId = String(guildId).trim();
+
+  if (sunucuKarsilamaHaritasi.has(temizGuildId)) {
+    return sunucuKarsilamaHaritasi.get(temizGuildId);
+  }
+
+  // Hedef sunucu belirtilmediyse baska sunuculara yanlis mesaj gitmemesi icin
+  // varsayilan sabit ID'leri yalnizca ilk eslesen veya acikca tanimli sunucuda kullan
+  if (!hedefSunucuId && sunucuKarsilamaHaritasi.size === 0 && (hosGeldinKanalId || otoRolId)) {
+    if (!process.env.ALLOW_ALL_GUILDS_WELCOME) {
+      console.warn(
+        `[${botAdi}] Uyari: WELCOME_GUILD_ID tanimli degil; ${temizGuildId} sunucusu icin karsilama atlandi. (Tum sunucularda acmak icin ALLOW_ALL_GUILDS_WELCOME=true yapabilirsin)`
+      );
+      return null;
+    }
+    return {
+      kanalId: hosGeldinKanalId,
+      rolId: otoRolId,
+      mesaj: null
+    };
+  }
+
+  return null;
+}
+
 async function uyeyeRolVer(guildId, userId, roleId) {
   if (!guildId || !userId || !roleId || !client.apiRoot) return false;
   try {
@@ -114,14 +182,16 @@ async function uyeyeRolVer(guildId, userId, roleId) {
   }
 }
 
-async function hosGeldinMesajiGonder(userId, kullaniciVerisi = {}) {
-  if (!hosGeldinKanalId || !userId || !client.apiRoot) return;
+async function hosGeldinMesajiGonder(kanalId, userId, ozelMesaj = null) {
+  if (!kanalId || !userId || !client.apiRoot) return;
   const etiket = `<@${userId}>`;
-  const mesajMetni = `Hoş geldin ${etiket}! 🎉 Sunucumuza katıldığın için mutluyuz, keyifli sohbetler!`;
+  const mesajMetni =
+    ozelMesaj ||
+    `Hoş geldin ${etiket}! 🎉 Sunucumuza katıldığın için mutluyuz, keyifli sohbetler!`;
 
   try {
-    await client.mesajGonder(hosGeldinKanalId, { content: mesajMetni });
-    console.log(`[${botAdi}] Hos geldin mesaji gonderildi -> Uye: ${userId}`);
+    await client.mesajGonder(kanalId, { content: mesajMetni });
+    console.log(`[${botAdi}] Hos geldin mesaji gonderildi -> Kanal: ${kanalId}, Uye: ${userId}`);
   } catch (hata) {
     console.error(`[${botAdi}] Hos geldin mesaji gonderilemedi:`, hata?.message || hata);
   }
@@ -134,20 +204,28 @@ async function yeniUyeGirisiniIsle(veri, donusen = {}) {
     donusen?.sunucuId || donusen?.guildId || veri?.guild_id || uyeVerisi?.guild_id || ''
   ).trim();
   const userId = String(
-    donusen?.kullaniciId || donusen?.userId || kullaniciVerisi?.id || uyeVerisi?.user_id || veri?.user_id || ''
+    donusen?.kullaniciId ||
+      donusen?.userId ||
+      kullaniciVerisi?.id ||
+      uyeVerisi?.user_id ||
+      veri?.user_id ||
+      ''
   ).trim();
 
   if (!guildId || !userId) return;
   if (kullaniciVerisi?.bot === true || uyeVerisi?.bot === true) return;
 
+  const ayar = karsilamaAyariGetir(guildId);
+  if (!ayar) return;
+
   await bekle(400);
 
-  if (otoRolId) {
-    await uyeyeRolVer(guildId, userId, otoRolId);
+  if (ayar.rolId) {
+    await uyeyeRolVer(guildId, userId, ayar.rolId);
   }
 
-  if (hosGeldinKanalId) {
-    await hosGeldinMesajiGonder(userId, kullaniciVerisi);
+  if (ayar.kanalId) {
+    await hosGeldinMesajiGonder(ayar.kanalId, userId, ayar.mesaj);
   }
 }
 
@@ -281,10 +359,7 @@ async function yoneticiMiHesapla(veri) {
   }
 
   const uye = veri?.member || {};
-  if (
-    izinBayragiYoneticiMi(uye.permissions) ||
-    izinBayragiYoneticiMi(veri?.permissions)
-  ) {
+  if (izinBayragiYoneticiMi(uye.permissions) || izinBayragiYoneticiMi(veri?.permissions)) {
     return true;
   }
 
@@ -338,7 +413,6 @@ async function yoneticiMiHesapla(veri) {
   return false;
 }
 
-// Yikici komutlar (!kur gibi) icin: yalnizca ADMIN_IDS listesi veya sunucu sahibi
 async function sahipMiHesapla(veri) {
   const yazarId = veri?.author?.id ? String(veri.author.id) : null;
   if (!yazarId) return false;
@@ -391,6 +465,18 @@ function tebhosAksiyonlariOlustur(rawMessage) {
         }
       }
     },
+    kanalKilitle: async (kilitlensinMi = true) => {
+      if (!guildId || !channelId) return;
+      await guvenliApiIstegi(`/channels/${channelId}/permissions/${guildId}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          id: String(guildId),
+          type: 0,
+          allow: kilitlensinMi ? '0' : String(SEND_MESSAGES),
+          deny: kilitlensinMi ? String(SEND_MESSAGES) : '0'
+        })
+      });
+    },
     kullaniciAt: async (hedef, sebep) => {
       const id = String(hedef || '').match(/\d{5,}/)?.[0];
       if (!guildId || !id) return;
@@ -423,9 +509,6 @@ function tebhosAksiyonlariOlustur(rawMessage) {
         if (sablon.eskiyiTemizle !== false && typeof client.istek === 'function') {
           try {
             const mevcutKanallar = await guvenliApiIstegi(`/guilds/${guildId}/channels`);
-            console.log(
-              `[${botAdi}] Mevcut kanal sayisi: ${Array.isArray(mevcutKanallar) ? mevcutKanallar.length : 0}`
-            );
             if (Array.isArray(mevcutKanallar)) {
               for (const kanal of mevcutKanallar) {
                 if (!kanal?.id) continue;
@@ -454,9 +537,6 @@ function tebhosAksiyonlariOlustur(rawMessage) {
               mevcutRoller = sunucuBilgi?.roles || null;
             }
 
-            console.log(
-              `[${botAdi}] Mevcut rol sayisi: ${Array.isArray(mevcutRoller) ? mevcutRoller.length : 0}`
-            );
             if (Array.isArray(mevcutRoller)) {
               for (const rol of mevcutRoller) {
                 if (!rol?.id) continue;
@@ -599,12 +679,82 @@ function tebhosAksiyonlariOlustur(rawMessage) {
   };
 }
 
+async function guvenlikDenetimiYap(olay) {
+  if (!olay || olay.botMu || olay.yoneticiMi) return false;
+  const sunucuId = olay.sunucuId ? String(olay.sunucuId) : null;
+  if (!sunucuId || sunucuId === 'yerel-sunucu') return false;
+
+  const tumGuvenlik = guvenlikOku();
+  const ayar = tumGuvenlik[sunucuId];
+  if (!ayar) return false;
+
+  const icerik = String(olay.icerik || '');
+  const etiketliId = olay.yazarId ? `<@${olay.yazarId}>` : '';
+  const karantinadaMi = Array.isArray(ayar.karantina)
+    ? ayar.karantina.some(
+        (k) =>
+          String(k?.kisi || '') === String(olay.yazarId) ||
+          String(k?.kisi || '') === etiketliId
+      )
+    : false;
+
+  if (karantinadaMi && typeof olay.mesajSil === 'function' && olay.id) {
+    try {
+      await client.mesajSil(olay.kanalId, olay.id);
+      return true;
+    } catch {
+      // Silinemezse gec
+    }
+  }
+
+  const linkVarMi = /(https?:\/\/|www\.|discord\.gg\/|tebhos\.com\/)/i.test(icerik);
+  if ((ayar.antiLink || ayar.acilSavunma) && linkVarMi) {
+    try {
+      if (olay.id) await client.mesajSil(olay.kanalId, olay.id);
+      if (typeof olay.yanitla === 'function') {
+        await olay.yanitla(`🛡️ **Link Koruması:** Bu kanalda bağlantı paylaşımına izin verilmiyor.`);
+      }
+      return true;
+    } catch {
+      // Hata yutulur
+    }
+  }
+
+  if (ayar.antiSpam || ayar.acilSavunma) {
+    const anahtar = `${sunucuId}:${olay.yazarId || 'anon'}`;
+    const simdi = Date.now();
+    const pencereMs = ayar.acilSavunma ? 6000 : 4000;
+    const sinirAdet = ayar.acilSavunma ? 3 : 5;
+    const oncekiler = (spamGecmisi.get(anahtar) || []).filter((z) => simdi - z < pencereMs);
+    oncekiler.push(simdi);
+    spamGecmisi.set(anahtar, oncekiler);
+
+    if (oncekiler.length >= sinirAdet) {
+      spamGecmisi.set(anahtar, []);
+      try {
+        if (olay.id) await client.mesajSil(olay.kanalId, olay.id);
+        if (typeof olay.yanitla === 'function') {
+          await olay.yanitla(`⚡ **Spam Koruması:** Lütfen biraz yavaş yaz <@${olay.yazarId}>.`);
+        }
+      } catch {
+        // Hata yutulur
+      }
+      return true;
+    }
+  }
+
+  return false;
+}
+
 async function mesajIsle(olay) {
   if (!olay || !olay.icerik) return;
   if (olay.botMu) {
-    console.log(`[${botAdi}] Bot mesajina tepki verilmedi: "${olay.icerik}"`);
     return;
   }
+
+  const engellendi = await guvenlikDenetimiYap(olay);
+  if (engellendi) return;
+
   if (!olay.icerik.startsWith(prefix)) return;
 
   const parcalar = olay.icerik.slice(prefix.length).trim().split(/\s+/);
@@ -616,7 +766,7 @@ async function mesajIsle(olay) {
   const komut = komutlar.get(komutAdi);
   if (!komut) {
     if (typeof olay.yanitla === 'function') {
-      await olay.yanitla(`Bilinmeyen komut: ${prefix}${komutAdi}. Yardim icin ${prefix}yardim yaz.`);
+      await olay.yanitla(`Bilinmeyen komut: ${prefix}${komutAdi}. Yardım için ${prefix}yardim yaz.`);
     }
     return;
   }
@@ -771,7 +921,6 @@ function canliGatewayBaslat(wsUrl) {
             cfMi ? ' (CLOUDFLARE_ENGELI: bu hosting IP si engelleniyor olabilir)' : ''
           }`
         );
-        // 'unexpected-response' dinlenirken ws el sikismayi kendisi iptal etmez
         ws.terminate();
       });
       yanit.on('error', () => ws.terminate());
@@ -840,28 +989,6 @@ function konsolModunuBaslat() {
           sahipMi: true,
           yanitla: async (yanitMetni) => {
             console.log(`\n[${botAdi}]\n${yanitMetni}\n`);
-          },
-          sunucuKur: async (sablon) => {
-            console.log(
-              `[SIMULASYON] ${sablon.roller.length} rol ve ${sablon.kategoriler.length} kategori sablonu hazirlandi.`
-            );
-            return {
-              silinenKanal: 0,
-              silinenRol: 0,
-              olusanRol: sablon.roller.length,
-              olusanKategori: sablon.kategoriler.length,
-              olusanKanal: sablon.kategoriler.reduce((t, k) => t + k.kanallar.length, 0),
-              izinAyarlanan: 5
-            };
-          },
-          mesajSil: async (adet) => {
-            console.log(`[SIMULASYON] ${adet} mesaj silme istegi islendi.`);
-          },
-          kullaniciAt: async (hedef, sebep) => {
-            console.log(`[SIMULASYON] Atma islemi -> Hedef: ${hedef}, Sebep: ${sebep}`);
-          },
-          kullaniciYasakla: async (hedef, sebep) => {
-            console.log(`[SIMULASYON] Yasaklama islemi -> Hedef: ${hedef}, Sebep: ${sebep}`);
           }
         }
       );
@@ -878,7 +1005,6 @@ function konsolModunuBaslat() {
   saglikSunucusunuBaslat();
 
   if (baseUrl || apiUrl) {
-    // Basarili olana kadar tekrar dener; surec sessizce kapanmaz
     for (let deneme = 1; ; deneme++) {
       try {
         await client.kesfet();
