@@ -13,7 +13,6 @@ function cloudflareEngeliMi(durum, govde) {
 class TebhosClient {
   constructor({ baseUrl, apiUrl, token, botAdi = 'Nexora', botKullaniciId = null }) {
     this.baseUrl = (baseUrl || '').replace(/\/+$/, '');
-    // Botlar icin ayrilmis, Cloudflare dogrulamasindan gecen API adresi (or. https://api.tebhos.com/v1)
     this.apiUrlAyari = (apiUrl || '').trim().replace(/\/+$/, '');
     this.token = token;
     this.botAdi = botAdi;
@@ -39,7 +38,6 @@ class TebhosClient {
   }
 
   async kesfet() {
-    // API adresi acikca verildiyse kesif yapma, dogrudan onu kullan
     if (this.apiUrlAyari) {
       this.apiRoot = this.apiUrlAyari.endsWith('/v1')
         ? this.apiUrlAyari
@@ -333,6 +331,19 @@ class TebhosClient {
 
     if (olayAdi === 'RESUMED') {
       return { tur: 'RESUMED', seq: this.seq, veri };
+    }
+
+    if (olayAdi === 'GUILD_MEMBER_ADD') {
+      const uye = veri.member || veri;
+      const user = uye.user || veri.user || {};
+      return {
+        tur: 'GUILD_MEMBER_ADD',
+        sunucuId: veri.guild_id || uye.guild_id || null,
+        kullaniciId: user.id || uye.user_id || veri.user_id || null,
+        uye,
+        user,
+        veri
+      };
     }
 
     if (olayAdi === 'MESSAGE_CREATE') {
