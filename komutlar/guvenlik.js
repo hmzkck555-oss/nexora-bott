@@ -32,6 +32,9 @@ function sunucuKaydiGetir(veri, sunucuId) {
   if (typeof veri[anahtar].acilSavunma !== 'boolean') {
     veri[anahtar].acilSavunma = false;
   }
+  if (!Array.isArray(veri[anahtar].karantina)) {
+    veri[anahtar].karantina = [];
+  }
   return veri[anahtar];
 }
 
@@ -42,9 +45,14 @@ function ayirici() {
 function hedefCoz(olay, arg) {
   if (Array.isArray(olay?.etiketlenenKullanicilar) && olay.etiketlenenKullanicilar.length > 0) {
     const ilk = olay.etiketlenenKullanicilar[0];
-    return ilk?.id ? `<@${ilk.id}>` : ilk?.username || arg;
+    return ilk?.id ? String(ilk.id) : ilk?.username || arg;
   }
-  return arg || null;
+  const idEslesme = String(arg || '').match(/\d{5,}/);
+  return idEslesme ? idEslesme[0] : arg || null;
+}
+
+function hedefEtiket(hedef) {
+  return /^\d{5,}$/.test(String(hedef)) ? `<@${hedef}>` : String(hedef);
 }
 
 module.exports = {
@@ -201,7 +209,10 @@ module.exports = {
       }
 
       const satirlar = ayar.karantina
-        .map((k, i) => `**${i + 1}.** ${k.kisi} — *Sebep:* ${k.sebep} *(${k.tarih})*`)
+        .map(
+          (k, i) =>
+            `**${i + 1}.** ${hedefEtiket(k.kisi)} — *Sebep:* ${k.sebep} *(${k.tarih})*`
+        )
         .join('\n');
 
       await olay.yanitla(
@@ -225,9 +236,9 @@ module.exports = {
         return;
       }
 
-      if (!ayar.karantina.some((k) => k.kisi === kisi)) {
+      if (!ayar.karantina.some((k) => String(k.kisi) === String(kisi))) {
         ayar.karantina.push({
-          kisi,
+          kisi: String(kisi),
           sebep,
           tarih: new Date().toISOString().slice(0, 10)
         });
@@ -238,7 +249,7 @@ module.exports = {
         [
           `🚨 **KULLANICI KARANTİNAYA ALINDI**`,
           ayirici(),
-          `• **Kullanıcı:** ${kisi}`,
+          `• **Kullanıcı:** ${hedefEtiket(kisi)}`,
           `• **Sebep:** ${sebep}`,
           `• **Yetkili:** ${olay.yazarAdi || 'Yönetim'}`
         ].join('\n')
@@ -254,11 +265,11 @@ module.exports = {
       }
 
       const onceki = ayar.karantina.length;
-      ayar.karantina = ayar.karantina.filter((k) => k.kisi !== kisi);
+      ayar.karantina = ayar.karantina.filter((k) => String(k.kisi) !== String(kisi));
       guvenlikKaydet(tumVeri);
 
       if (ayar.karantina.length === onceki) {
-        await olay.yanitla(`ℹ️ ${kisi} zaten karantina listesinde görünmüyor.`);
+        await olay.yanitla(`ℹ️ ${hedefEtiket(kisi)} zaten karantina listesinde görünmüyor.`);
         return;
       }
 
@@ -266,7 +277,7 @@ module.exports = {
         [
           `✅ **KARANTİNA KAYDI KALDIRILDI**`,
           ayirici(),
-          `• **Kullanıcı:** ${kisi}`,
+          `• **Kullanıcı:** ${hedefEtiket(kisi)}`,
           `• **Yetkili:** ${olay.yazarAdi || 'Yönetim'}`
         ].join('\n')
       );
