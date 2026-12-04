@@ -1,3 +1,4 @@
+// komutlar/kur.js
 const SUNUCU_SABLONU = {
   eskiyiTemizle: true,
   roller: [
@@ -79,7 +80,6 @@ function ayirici() {
 module.exports = {
   isimler: ['kur', 'sunucukur', 'sablonkur', 'şablonkur'],
   async calistir({ olay, prefix = '!' }) {
-    // Tüm kanalları ve rolleri sildiği için sadece sunucu sahibi veya ADMIN_IDS
     if (!olay.sahipMi) {
       await olay.yanitla(
         [
