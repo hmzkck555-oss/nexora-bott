@@ -1,9 +1,11 @@
+// komutlar/yardim.js
 module.exports = {
   isimler: ['yardim', 'yardım', 'help', 'komutlar'],
   async calistir({ olay, prefix = '!', botAdi = 'Nexora', komutlar }) {
     const baslik = botAdi.toUpperCase();
     const gonderen = olay?.yazarAdi ? ` • İsteyen: ${olay.yazarAdi}` : '';
-    const komutSayisi = komutlar && typeof komutlar.size === 'number' ? ` • ${komutlar.size} Takma Ad` : '';
+    const komutSayisi =
+      komutlar && typeof komutlar.size === 'number' ? ` • ${komutlar.size} Takma Ad` : '';
 
     const metin = [
       `╔════════════════════════════════════════════════╗`,
@@ -11,7 +13,7 @@ module.exports = {
       `╚════════════════════════════════════════════════╝`,
       '',
       `🛠️ **SUNUCU KURULUMU**`,
-      `• \`${prefix}kur\` — 12 renkli rol, 6 kategori ve 22 kanallık tam şablon kurar (yalnızca sunucu sahibi)`,
+      `• \`${prefix}kur\` — 12 renkli rol, 6 kategori ve 23 kanallık tam şablon kurar (yalnızca sunucu sahibi)`,
       '',
       `🛡️ **MODERASYON & KAYIT**`,
       `• \`${prefix}uyar @kişi [sebep]\` — Kullanıcıyı uyarır ve kayda işler`,
@@ -50,9 +52,9 @@ module.exports = {
       '',
       `🎮 **EĞLENCE, MİNİ OYUN & TAKIM**`,
       `• \`${prefix}zar\` • \`${prefix}yazitura\` • \`${prefix}sayi [min] [max]\` • \`${prefix}kura [a|b|c]\``,
-      `• \`${prefix}espri\` • \`${prefix}söz\` • \`${prefix}takıl [@kişi]\` • \`${prefix}şans [konu]\``,
-      `• \`${prefix}anket [soru | şık1 | şık2]\` • \`${prefix}sec [a | b | c]\` • \`${prefix}kadro [k1 | k2 ...]\``,
-      `• \`${prefix}8top [soru]\` • \`${prefix}ters [metin]\` • \`${prefix}karıştır [metin]\``,
+      `• \`${prefix}espri\` • \`${prefix}söz\` • \`${prefix}takıl [@kişi]\` • \`${prefix}ship [@kişi1] [@kişi2]\``,
+      `• \`${prefix}şans [konu]\` • \`${prefix}anket [soru | şık1 | şık2]\` • \`${prefix}sec [a | b | c]\``,
+      `• \`${prefix}kadro [k1 | k2 ...]\` • \`${prefix}8top [soru]\` • \`${prefix}ters [metin]\` • \`${prefix}karıştır [metin]\``,
       '',
       `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
       `💡 *Önek:* \`${prefix}\`${komutSayisi}${gonderen}`
